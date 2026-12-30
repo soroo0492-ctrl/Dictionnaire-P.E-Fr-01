@@ -95,136 +95,87 @@ mots = [
      "exemple_fr": "Le contrat de partage de production prévoit 60% pour l'État.", "note": "Abréviation anglaise : PSC.",
      "mots_lies": ["concession", "permis d'exploration"], "image": "", "audio": ""},
 ]
-
-import time
 import unicodedata
 import difflib
-from datetime import datemain.py
-
-JAUNE, CYAN, VERT, GRAS, RESET = "\033[93m", "\033[96m", "\033[92m", "\033[1m", "\033[0m"
+from datetime import date
+import flet as ft
 
 def normaliser(texte):
     texte = unicodedata.normalize("NFD", texte.lower().strip())
     return "".join(c for c in texte if unicodedata.category(c) != "Mn")
 
-def autres_categories(mot):
-    return [m["categorie"] for m in mots if m["fr"] == mot["fr"] and m["categorie"] != mot["categorie"]]
+def main(page: ft.Page):
+    page.title = "Dictionnaire Pétrole & Énergie"
+    page.scroll = ft.ScrollMode.AUTO
+    contenu = ft.Column()
 
-def afficher_bienvenue():
-    print(f"{JAUNE}{'=' * 55}{RESET}")
-    print(f"{GRAS}{CYAN}        ⛽  DICTIONNAIRE PÉTROLE & ÉNERGIE  ⚡{RESET}")
-    print(f"{GRAS}              Français  <->  English{RESET}")
-    print(f"{JAUNE}{'=' * 55}{RESET}")
-    time.sleep(0.5)
-    print(f"\n{VERT}Bienvenue !{RESET}")
-    print("Le vocabulaire du pétrole, du gaz et de l'énergie,")
-    print("expliqué simplement, en français et en anglais.")
-    print("100% hors-ligne, partout, même sur le terrain.\n")
-    mot_du_jour = mots[date.today().toordinal() % len(mots)]
-    print(f"{GRAS}⭐ Mot du jour : {mot_du_jour['fr']} ({mot_du_jour['en']}){RESET}")
-    print(f"   {mot_du_jour['definition_fr']}\n")
-    print(f"{CYAN}Exemples à essayer : forage, oleoduc, CPP{RESET}")
-    print(f"{JAUNE}{'-' * 55}{RESET}\n")
+    def afficher(elements):
+        contenu.controls = elements
+        page.update()
 
-def afficher_resultat(mot):
-    theme = themes[mot["categorie"]]
-    print(f"\n{theme['couleur']}{'=' * 55}{RESET}")
-    print(f"{GRAS}{mot['fr'].upper()}  ->  {mot['en']}{RESET}   ({mot['type']})")
-    print(f"Catégorie : {theme['icone']} {mot['categorie']}")
-    autres = autres_categories(mot)
-    if autres:
-        print(f"Aussi dans : {', '.join(autres)}")
-    print(f"\nDéfinition : {mot['definition_fr']}")
-    print(f"\nExplication : {mot['explication_fr']}")
-    print(f"\nExemple : \"{mot['exemple_fr']}\"")
-    if mot["note"]:
-        print(f"\n💡 {mot['note']}")
-    if mot["mots_lies"]:
-        print(f"\nMots liés : {', '.join(mot['mots_lies'])}")
-    print(f"{theme['couleur']}{'=' * 55}{RESET}")
-    input("\nAppuie sur Entrée pour revenir en arrière...")
+    def titre(texte):
+        return ft.Text(texte, size=20, weight=ft.FontWeight.BOLD)
 
-def choisir_dans_menu(resultats, titre):
-    print(f"\n{titre}")
-    for i, mot in enumerate(resultats, start=1):
-        print(f"{i}. {mot['fr']} ({mot['en']}) - {themes[mot['categorie']]['icone']} {mot['categorie']}")
-    print("0. Retour")
-    choix = input("\nClique sur un numéro : ").strip()
-    if choix.isdigit() and 1 <= int(choix) <= len(resultats):
-        afficher_resultat(resultats[int(choix) - 1])
+    def liste(fiches, retour):
+        return [ft.ListTile(
+            title=ft.Text(f"{m['fr']} ({m['en']})"),
+            subtitle=ft.Text(f"{themes[m['categorie']]['icone']} {m['categorie']}"),
+            on_click=lambda e, m=m: fiche(m, retour),
+        ) for m in fiches]
 
-def rechercher(texte, liste_mots):
-    recherche = normaliser(texte)
+    def accueil():
+        jour = mots[date.today().toordinal() % len(mots)]
+        boutons = [ft.Button(f"{t['icone']} {nom}",
+                             on_click=lambda e, n=nom: categorie(n))
+                   for nom, t in themes.items()]
+        afficher([titre("⛽ Dictionnaire Pétrole & Énergie"),
+                  ft.Text("⭐ Mot du jour"), *liste([jour], accueil),
+                  *boutons])
 
-    exacts = [m for m in liste_mots
-              if normaliser(m["fr"]) == recherche
-              or recherche in [normaliser(s) for s in m["synonymes"]]]
-    if len(exacts) == 1:
-        afficher_resultat(exacts[0])
-        return
-    if len(exacts) > 1:
-        choisir_dans_menu(exacts, f"« {texte} » existe dans {len(exacts)} catégories, choisis le contexte :")
-        return
+    def categorie(nom):
+        fiches = [m for m in mots
+                  if nom == "Générale" or m["categorie"] == nom]
+        fiches.sort(key=lambda m: normaliser(m["fr"]))
+        afficher([ft.TextButton("← Retour", on_click=lambda e: accueil()),
+                  titre(nom), *liste(fiches, lambda: categorie(nom))])
 
-    partiels = [m for m in liste_mots if recherche in normaliser(m["fr"])]
-    if partiels:
-        choisir_dans_menu(partiels, "Plusieurs résultats, choisis :")
-        return
+    def fiche(m, retour):
+        elements = [
+            ft.TextButton("← Retour", on_click=lambda e: retour()),
+            titre(f"{m['fr'].upper()} → {m['en']}"),
+            ft.Text(f"{themes[m['categorie']]['icone']} {m['categorie']}"),
+            ft.Text("Définition : " + m["definition_fr"]),
+            ft.Text("Explication : " + m["explication_fr"]),
+            ft.Text("Exemple : " + m["exemple_fr"]),
+        ]
+        if m["note"]:
+            elements.append(ft.Text("💡 " + m["note"]))
+        if m["mots_lies"]:
+            elements.append(ft.Text("Mots liés : " + ", ".join(m["mots_lies"])))
+        afficher(elements)
 
-    noms = list({m["fr"] for m in liste_mots})
-    proches = difflib.get_close_matches(texte, noms, n=3, cutoff=0.5)
-    if proches:
-        print(f"Mot introuvable. Voulez-vous dire : {', '.join(proches)} ?")
-    else:
-        print("Mot introuvable dans le dictionnaire.")
-
-def page_categorie(nom_categorie):
-    if nom_categorie == "Générale":
-        mots_categorie = sorted(mots, key=lambda m: normaliser(m["fr"]))
-    else:
-        mots_categorie = sorted([m for m in mots if m["categorie"] == nom_categorie],
-                                key=lambda m: normaliser(m["fr"]))
-    while True:
-        theme = themes[nom_categorie]
-        print(f"\n{theme['couleur']}{'=' * 55}")
-        print(f"   {theme['icone']}  {nom_categorie.upper()}  {theme['icone']}")
-        print(f"{'=' * 55}{RESET}")
-        for i, mot in enumerate(mots_categorie, start=1):
-            autres = autres_categories(mot)
-            mention = f"  • aussi dans : {', '.join(autres)}" if autres and nom_categorie != "Générale" else ""
-            print(f"{i}. {mot['fr']} ({mot['en']}){mention}")
-        print("0. Retour")
-        choix = input("\nClique sur un numéro, ou tape un mot à chercher : ").strip()
-        if choix == "0":
-            break
-        elif choix.isdigit() and 1 <= int(choix) <= len(mots_categorie):
-            afficher_resultat(mots_categorie[int(choix) - 1])
+    def rechercher(e):
+        q = normaliser(saisie.value)
+        if not q:
+            accueil()
+            return
+        trouves = [m for m in mots
+                   if q in normaliser(m["fr"]) or q in normaliser(m["en"])
+                   or q in [normaliser(s) for s in m["synonymes"]]]
+        elements = [ft.TextButton("← Retour", on_click=lambda e: accueil())]
+        if trouves:
+            elements += liste(trouves, lambda: rechercher(None))
         else:
-            rechercher(choix, mots_categorie)
+            noms = list({normaliser(m["fr"]) for m in mots})
+            proches = difflib.get_close_matches(q, noms, n=3, cutoff=0.5)
+            elements.append(ft.Text("Mot introuvable. " + (
+                "Essayez : " + ", ".join(proches) if proches else "")))
+        afficher(elements)
 
-def page_categories():
-    categories = list(themes.keys())
-    while True:
-        print(f"\n{GRAS}--- Choisis une catégorie ---{RESET}")
-        for i, categorie in enumerate(categories, start=1):
-            if categorie == "Générale":
-                nombre = len(mots)
-            else:
-                nombre = len([m for m in mots if m["categorie"] == categorie])
-            print(f"{i}. {themes[categorie]['icone']} {categorie} ({nombre} fiches)")
-        print("0. Retour à l'accueil")
-        choix = input("\nClique sur un numéro, ou tape un mot à chercher : ").strip()
-        if choix == "0":
-            break
-        elif choix.isdigit() and 1 <= int(choix) <= len(categories):
-            page_categorie(categories[int(choix) - 1])
-        else:
-            rechercher(choix, mots)
+    saisie = ft.TextField(label="Chercher un mot (FR ou EN)", on_submit=rechercher)
+    page.add(ft.SafeArea(content=ft.Column(
+        [saisie, ft.Button("Chercher", on_click=rechercher), contenu])))
+    accueil()
 
-while True:
-    afficher_bienvenue()
-    choix = input("Appuie sur Entrée pour continuer, ou tape 0 pour fermer : ").strip()
-    if choix == "0":
-        print("Au revoir !")
-        break
-    page_categories()
+ft.run(main)
+        
